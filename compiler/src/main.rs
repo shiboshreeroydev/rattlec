@@ -186,6 +186,36 @@ fn fmt(args: &[String]) -> ExitCode {
     if files.is_empty() {
         return usage();
     }
+    if check && files.len() > 1 {
+        // Turbo: --check is read-only, so fan it out across cores and
+        // report in the original file order. Write mode stays sequential.
+        let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(files.len());
+        let results: Vec<Result<bool, String>> = std::thread::scope(|scope| {
+            let chunk = files.len().div_ceil(workers);
+            let handles: Vec<_> = files.chunks(chunk).map(|group| {
+                scope.spawn(move || {
+                    group.iter().map(|path| {
+                        let src = std::fs::read_to_string(path)
+                            .map_err(|e| format!("rattlec: can't read {path}: {e}"))?;
+                        let out = rattlec::fmt::format(&src).ok_or_else(|| {
+                            format!("rattlec: {path}: an unterminated string or comment; not formatted")
+                        })?;
+                        Ok(out != src)
+                    }).collect::<Vec<_>>()
+                })
+            }).collect();
+            handles.into_iter().flat_map(|h| h.join().expect("fmt worker")).collect()
+        });
+        let mut unformatted = false;
+        for (path, result) in files.iter().zip(results) {
+            match result {
+                Ok(true) => { println!("{path}"); unformatted = true; }
+                Ok(false) => {}
+                Err(e) => { eprintln!("{e}"); return ExitCode::FAILURE; }
+            }
+        }
+        return if unformatted { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+    }
     let mut unformatted = false;
     for path in files {
         let src = match std::fs::read_to_string(path) {

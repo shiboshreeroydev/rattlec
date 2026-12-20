@@ -2,3 +2,12 @@
 members = ["compiler"]
 exclude = ["harness", "deploy"]
 resolver = "2"
+
+# Turbo profile: the compiler is a single zero-dependency crate, so fat LTO
+# and one codegen unit cost a little build time and buy a faster, smaller
+# binary. Output .so bytes are unaffected (verified byte-identical).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
