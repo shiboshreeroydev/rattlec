@@ -26,3 +26,7 @@ cargo test --release --locked
 for f in examples/*.rt; do ./target/release/rattlec build "$f" -o "/tmp/$(basename $f .rt).so"; done
 ./target/release/rattlec fmt --check examples/*.rt
 ```
+
+## CI
+
+GitHub Actions is enabled on this fork (2026-12-21). CI runs on every push to `main`.
